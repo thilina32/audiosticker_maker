@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# WhatsApp Session Credentials (Never commit this)
+auth_info_baileys/
+
+# Environment variables
+.env
+.env.local
+
+# Logs & Temporary files
+*.log
+npm-debug.log*
+*.enc
+*.tmp
+
+# OS generated files
+.DS_Store
+Thumbs.db

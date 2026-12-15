@@ -1,0 +1,343 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root,
+[data-theme="light"] {
+  --bg-canvas: #eef2ff;
+  --bg-mesh-1: #dbeafe;
+  --bg-mesh-2: #fce7f3;
+  --bg-mesh-3: #d1fae5;
+  --clay-surface: #ffffff;
+  --clay-surface-soft: #f5f7ff;
+  --clay-surface-tint: #eef3ff;
+  --clay-border: rgba(255, 255, 255, 0.85);
+  --text-primary: #1e2444;
+  --text-secondary: #5a6388;
+  --text-muted: #7f88aa;
+  --clay-shadow:
+    0 18px 34px -10px rgba(74, 88, 152, 0.2),
+    0 8px 16px -4px rgba(74, 88, 152, 0.1),
+    inset 0 4px 8px rgba(255, 255, 255, 0.95),
+    inset 0 -7px 14px rgba(173, 186, 232, 0.34);
+  --clay-shadow-sm:
+    0 10px 20px -6px rgba(74, 88, 152, 0.18),
+    0 4px 8px -2px rgba(74, 88, 152, 0.08),
+    inset 0 3px 6px rgba(255, 255, 255, 0.9),
+    inset 0 -4px 8px rgba(173, 186, 232, 0.28);
+  --clay-shadow-pressed:
+    0 4px 10px -2px rgba(74, 88, 152, 0.14),
+    inset 0 4px 10px rgba(162, 176, 224, 0.4),
+    inset 0 -2px 6px rgba(255, 255, 255, 0.7);
+  --clay-inset:
+    inset 0 4px 10px rgba(146, 161, 214, 0.28),
+    inset 0 -3px 6px rgba(255, 255, 255, 0.85);
+}
+
+[data-theme="dark"] {
+  --bg-canvas: #111528;
+  --bg-mesh-1: #1e1b4b;
+  --bg-mesh-2: #3b1744;
+  --bg-mesh-3: #0b3b36;
+  --clay-surface: #1e2442;
+  --clay-surface-soft: #252c4f;
+  --clay-surface-tint: #2b335c;
+  --clay-border: rgba(255, 255, 255, 0.09);
+  --text-primary: #f4f6ff;
+  --text-secondary: #b4bee3;
+  --text-muted: #8490ba;
+  --clay-shadow:
+    0 20px 38px -10px rgba(4, 6, 18, 0.72),
+    0 8px 18px -4px rgba(4, 6, 18, 0.5),
+    inset 0 3px 7px rgba(255, 255, 255, 0.11),
+    inset 0 -8px 16px rgba(6, 8, 22, 0.65);
+  --clay-shadow-sm:
+    0 12px 22px -6px rgba(4, 6, 18, 0.65),
+    0 4px 10px -2px rgba(4, 6, 18, 0.45),
+    inset 0 2px 5px rgba(255, 255, 255, 0.1),
+    inset 0 -5px 10px rgba(6, 8, 22, 0.55);
+  --clay-shadow-pressed:
+    0 4px 10px -2px rgba(4, 6, 18, 0.55),
+    inset 0 5px 12px rgba(4, 6, 18, 0.68),
+    inset 0 -2px 5px rgba(255, 255, 255, 0.08);
+  --clay-inset:
+    inset 0 5px 12px rgba(6, 8, 22, 0.68),
+    inset 0 -2px 6px rgba(255, 255, 255, 0.08);
+}
+
+@theme inline {
+  --font-display: var(--font-fredoka), "Nunito", system-ui, sans-serif;
+  --font-sans: var(--font-nunito), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), monospace;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-nunito), system-ui, sans-serif;
+  transition: background-color 0.35s ease, color 0.35s ease;
+  overflow-x: hidden;
+}
+
+/* Ambient dreamy clay background blobs */
+.clay-bg-canvas {
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(circle at 12% 10%, var(--bg-mesh-1) 0%, transparent 42%),
+    radial-gradient(circle at 88% 18%, var(--bg-mesh-2) 0%, transparent 40%),
+    radial-gradient(circle at 52% 85%, var(--bg-mesh-3) 0%, transparent 45%);
+  background-attachment: fixed;
+}
+
+/* Core Claymorphism Surfaces */
+.clay-card {
+  background: var(--clay-surface);
+  border: 1px solid var(--clay-border);
+  box-shadow: var(--clay-shadow);
+  border-radius: 30px;
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.28s ease, background-color 0.3s ease;
+}
+
+.clay-card-soft {
+  background: var(--clay-surface-soft);
+  border: 1px solid var(--clay-border);
+  box-shadow: var(--clay-shadow-sm);
+  border-radius: 24px;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease, background-color 0.3s ease;
+}
+
+.clay-pill {
+  background: var(--clay-surface);
+  border: 1px solid var(--clay-border);
+  box-shadow: var(--clay-shadow-sm);
+  border-radius: 9999px;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease, background-color 0.25s ease;
+}
+
+.clay-pill:hover {
+  transform: translateY(-2px);
+}
+
+.clay-pill:active {
+  transform: translateY(1px) scale(0.97);
+  box-shadow: var(--clay-shadow-pressed);
+}
+
+.clay-inset {
+  background: var(--clay-surface-tint);
+  box-shadow: var(--clay-inset);
+  border-radius: 20px;
+}
+
+/* Vivid Clay Buttons */
+.clay-btn-emerald {
+  background: linear-gradient(145deg, #34d399, #10b981);
+  color: #ffffff;
+  box-shadow:
+    0 12px 24px -6px rgba(16, 185, 129, 0.48),
+    inset 0 3px 6px rgba(255, 255, 255, 0.45),
+    inset 0 -5px 10px rgba(5, 122, 85, 0.45);
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease, filter 0.2s ease;
+}
+
+.clay-btn-emerald:hover {
+  transform: translateY(-2px) scale(1.01);
+  filter: brightness(1.04);
+}
+
+.clay-btn-emerald:active {
+  transform: translateY(1px) scale(0.97);
+}
+
+.clay-btn-violet {
+  background: linear-gradient(145deg, #a78bfa, #7c3aed);
+  color: #ffffff;
+  box-shadow:
+    0 12px 24px -6px rgba(124, 58, 237, 0.45),
+    inset 0 3px 6px rgba(255, 255, 255, 0.42),
+    inset 0 -5px 10px rgba(76, 29, 149, 0.48);
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease, filter 0.2s ease;
+}
+
+.clay-btn-violet:hover {
+  transform: translateY(-2px) scale(1.01);
+  filter: brightness(1.05);
+}
+
+.clay-btn-violet:active {
+  transform: translateY(1px) scale(0.97);
+}
+
+.clay-btn-coral {
+  background: linear-gradient(145deg, #fb7185, #e11d48);
+  color: #ffffff;
+  box-shadow:
+    0 12px 24px -6px rgba(225, 29, 72, 0.42),
+    inset 0 3px 6px rgba(255, 255, 255, 0.4),
+    inset 0 -5px 10px rgba(136, 19, 55, 0.45);
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease;
+}
+
+.clay-btn-coral:hover {
+  transform: translateY(-2px);
+}
+
+.clay-btn-coral:active {
+  transform: translateY(1px) scale(0.97);
+}
+
+.clay-btn-sky {
+  background: linear-gradient(145deg, #60a5fa, #3b82f6);
+  color: #ffffff;
+  box-shadow:
+    0 12px 24px -6px rgba(59, 130, 246, 0.42),
+    inset 0 3px 6px rgba(255, 255, 255, 0.42),
+    inset 0 -5px 10px rgba(29, 78, 216, 0.45);
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease;
+}
+
+.clay-btn-sky:hover {
+  transform: translateY(-2px);
+}
+
+.clay-btn-sky:active {
+  transform: translateY(1px) scale(0.97);
+}
+
+/* Custom Animations */
+@keyframes float-slow {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-10px) rotate(2deg); }
+}
+
+@keyframes float-reverse {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(8px) rotate(-3deg); }
+}
+
+@keyframes squish-bounce {
+  0%, 100% { transform: scale(1, 1) translateY(0); }
+  30% { transform: scale(1.06, 0.94) translateY(2px); }
+  60% { transform: scale(0.96, 1.05) translateY(-8px); }
+  80% { transform: scale(1.02, 0.98) translateY(0); }
+}
+
+@keyframes eq-bar {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
+
+@keyframes sticker-wobble {
+  0%, 100% { transform: rotate(-2deg) scale(1); }
+  50% { transform: rotate(2deg) scale(1.04); }
+}
+
+@keyframes sticker-hop {
+  0%, 100% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-7px) scale(1.05); }
+}
+
+@keyframes pulse-ring {
+  0% { transform: scale(0.95); opacity: 0.8; }
+  70% { transform: scale(1.08); opacity: 0; }
+  100% { transform: scale(1.08); opacity: 0; }
+}
+
+@keyframes modal-pop {
+  0% { opacity: 0; transform: scale(0.88) translateY(14px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes featured-glow {
+  0%, 100% {
+    box-shadow:
+      0 0 0 4px rgba(16, 185, 129, 0.35),
+      0 22px 44px -8px rgba(16, 185, 129, 0.38),
+      var(--clay-shadow);
+  }
+  50% {
+    box-shadow:
+      0 0 0 7px rgba(139, 92, 246, 0.42),
+      0 26px 50px -6px rgba(139, 92, 246, 0.45),
+      var(--clay-shadow);
+  }
+}
+
+.animate-float-slow {
+  animation: float-slow 5s ease-in-out infinite;
+}
+
+.animate-float-reverse {
+  animation: float-reverse 6s ease-in-out infinite;
+}
+
+.animate-squish {
+  animation: squish-bounce 1.8s ease-in-out infinite;
+}
+
+.animate-sticker-wobble {
+  animation: sticker-wobble 2.8s ease-in-out infinite;
+}
+
+.animate-sticker-hop {
+  animation: sticker-hop 1.9s ease-in-out infinite;
+}
+
+.animate-modal-pop {
+  animation: modal-pop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.featured-sticker-highlight {
+  animation: featured-glow 2.4s ease-in-out infinite;
+  border: 2px solid rgba(16, 185, 129, 0.65) !important;
+}
+
+.eq-bar-1 { animation: eq-bar 0.65s ease-in-out infinite; }
+.eq-bar-2 { animation: eq-bar 0.52s ease-in-out 0.12s infinite; }
+.eq-bar-3 { animation: eq-bar 0.74s ease-in-out 0.25s infinite; }
+.eq-bar-4 { animation: eq-bar 0.58s ease-in-out 0.08s infinite; }
+
+/* Transparency checkerboard for sticker canvas preview */
+.sticker-checkerboard {
+  background-color: #e5e7eb;
+  background-image:
+    linear-gradient(45deg, #cbd5e1 25%, transparent 25%),
+    linear-gradient(-45deg, #cbd5e1 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #cbd5e1 75%),
+    linear-gradient(-45deg, transparent 75%, #cbd5e1 75%);
+  background-size: 20px 20px;
+  background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+}
+
+[data-theme="dark"] .sticker-checkerboard {
+  background-color: #1e293b;
+  background-image:
+    linear-gradient(45deg, #334155 25%, transparent 25%),
+    linear-gradient(-45deg, #334155 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #334155 75%),
+    linear-gradient(-45deg, transparent 75%, #334155 75%);
+}
+
+/* WhatsApp brand clay button */
+.clay-btn-whatsapp {
+  background: linear-gradient(145deg, #2ee574, #25D366, #128C7E);
+  color: #ffffff;
+  box-shadow:
+    0 12px 24px -6px rgba(37, 211, 102, 0.5),
+    inset 0 3px 6px rgba(255, 255, 255, 0.45),
+    inset 0 -5px 10px rgba(7, 94, 84, 0.45);
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease, filter 0.2s ease;
+}
+
+.clay-btn-whatsapp:hover {
+  transform: translateY(-2px) scale(1.01);
+  filter: brightness(1.04);
+}
+
+.clay-btn-whatsapp:active {
+  transform: translateY(1px) scale(0.97);
+}
