@@ -4,6 +4,7 @@ import { writeFile, readFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import sharp from 'sharp';
 
 const execFileAsync = promisify(execFile);
 
@@ -123,26 +124,27 @@ export async function prepareStickerMedia({ webpBuffer, wavBuffer, title, author
   const isAnimated = webpBuffer.includes(Buffer.from('ANIM'));
 
   try {
-    await writeFile(inWebp, webpBuffer);
+    let scaledWebp;
 
-    const webpArgs = isAnimated
-      ? [
-          '-y', '-i', inWebp,
-          '-t', '25',
-          '-vf', 'fps=12,scale=512:512:force_original_aspect_ratio=increase,crop=512:512',
-          '-c:v', 'libwebp_anim', '-loop', '0', '-q:v', '60',
-          '-f', 'webp', outWebp,
-        ]
-      : [
-          '-y', '-i', inWebp,
-          '-frames:v', '1',
-          '-vf', 'scale=512:512:force_original_aspect_ratio=increase,crop=512:512',
-          '-c:v', 'libwebp',
-          '-f', 'webp', outWebp,
-        ];
+    if (isAnimated) {
+      // Animated WebP නම් FFmpeg වෙනුවට sharp පාවිච්චි කරන්න
+      scaledWebp = await sharp(webpBuffer, { animated: true })
+        .resize(512, 512, { fit: 'cover' })
+        .webp({ quality: 60, loop: 0 })
+        .toBuffer();
+    } else {
+      // Static WebP නම් කලින් වගේම FFmpeg (හෝ sharp) පාවිච්චි කරන්න පුළුවන්
+      await writeFile(inWebp, webpBuffer);
+      await execFileAsync('ffmpeg', [
+        '-y', '-i', inWebp,
+        '-frames:v', '1',
+        '-vf', 'scale=512:512:force_original_aspect_ratio=increase,crop=512:512',
+        '-c:v', 'libwebp',
+        '-f', 'webp', outWebp,
+      ]);
+      scaledWebp = await readFile(outWebp);
+    }
 
-    await execFileAsync('ffmpeg', webpArgs);
-    const scaledWebp = await readFile(outWebp);
     const finalWebp = addStickerExif(scaledWebp, title, author);
 
     let opusAudio = null;

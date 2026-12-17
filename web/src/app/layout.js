@@ -56,9 +56,55 @@ const pacifico = Pacifico({
 });
 
 export const metadata = {
-  title: "WhatsApp Audio Sticker Maker — WebP & WAV Local Studio",
+  metadataBase: new URL("https://audiostickermaker.shandev.app"),
+  title: {
+    default: "WhatsApp Audio Sticker Maker | 512×512 Animated WebP + WAV",
+    template: "%s | WhatsApp Audio Sticker Maker",
+  },
   description:
-    "Turn short videos into WhatsApp sound stickers as an animated 512×512 WebP plus a separate WAV audio clip — 100% locally in your browser with zero uploads.",
+    "Turn videos and images into animated 512×512 WhatsApp WebP stickers with separate WAV audio clips. 100% private in your browser with zero uploads.",
+  keywords: [
+    "WhatsApp audio sticker maker",
+    "WhatsApp sound stickers",
+    "animated WebP sticker maker",
+    "video to WhatsApp sticker",
+    "512x512 WebP converter",
+    "WhatsApp sticker gallery",
+    "meme sticker maker",
+    "WAV audio clip",
+    "private browser sticker maker",
+  ],
+  applicationName: "WhatsApp Audio Sticker Maker",
+  authors: [{ name: "ShanDev" }],
+  creator: "ShanDev",
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    url: "https://audiostickermaker.shandev.app",
+    siteName: "WhatsApp Audio Sticker Maker",
+    title: "WhatsApp Audio Sticker Maker — Animated 512×512 WebP + WAV",
+    description:
+      "Create animated WhatsApp sound stickers (512×512 WebP + separate WAV clip) with meme captions, crop & shape controls, and voice recording. 100% private in your browser with zero uploads.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "WhatsApp Audio Sticker Maker — 512×512 WebP + WAV",
+    description:
+      "Turn videos and images into animated 512×512 WhatsApp WebP stickers with separate WAV audio clips. 100% private in your browser with zero uploads.",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
+  alternates: {
+    canonical: "/",
+  },
 };
 
 const themeInitScript = `(function(){try{var t=localStorage.getItem("audiosticker-theme");if(!t){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}document.documentElement.setAttribute("data-theme",t)}catch(e){}})();`;

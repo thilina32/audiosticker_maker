@@ -79,7 +79,7 @@ app.post(
   }
 );
 
-const PORT = process.env.BOT_PORT || 3001;
+const PORT = process.env.BOT_PORT || 26088;
 app.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });

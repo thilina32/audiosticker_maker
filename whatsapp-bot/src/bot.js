@@ -100,7 +100,7 @@ async function connectWithQR() {
         keys: makeCacheableSignalKeyStore(state.keys, pino({ level: 'silent' })),
       },
       logger: pino({ level: 'silent' }),
-      browser: Browsers.android('Chrome'),
+      browser: Browsers.windows('Chrome'),
       syncFullHistory: false,
       markOnlineOnConnect: false,
     });
