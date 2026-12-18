@@ -79,14 +79,12 @@ app.post(
     }
   }
 );
-
-const PORT = process.env.BOT_PORT || 3000;
-app.listen(PORT, async () => {
-  console.log(`Server running at http://localhost:${PORT}`);
-
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`Server running on port ${PORT}`);
+  
   console.log("bot is starting..");
   const status = await startBot();
   console.log("bot started!");
   console.log(status)
-
 });
