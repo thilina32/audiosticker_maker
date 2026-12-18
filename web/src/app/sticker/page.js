@@ -32,11 +32,11 @@ export default function StickerDirectoryPage() {
           </Link>
 
           <Link
-            href="/sticker?stid=45"
+            href="/edit"
             className="clay-pill px-4 py-2 text-xs sm:text-sm font-extrabold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-2"
           >
             <span>✨</span>
-            <span>Test Shared Link (?stid=45)</span>
+            <span>Open Sticker Studio</span>
           </Link>
         </div>
       </div>

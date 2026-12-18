@@ -41,8 +41,8 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/sticker?stid=45" className="hover:text-emerald-500 transition-colors">
-                  Highlighted Sticker #45
+                <Link href="/edit" className="hover:text-emerald-500 transition-colors">
+                  Custom Sticker Studio
                 </Link>
               </li>
               <li>

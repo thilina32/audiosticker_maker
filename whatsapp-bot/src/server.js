@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express from 'express';
 import multer from 'multer';
 import { join, dirname } from 'node:path';
@@ -79,7 +80,13 @@ app.post(
   }
 );
 
-const PORT = process.env.BOT_PORT || 26088;
-app.listen(PORT, () => {
+const PORT = process.env.BOT_PORT || 3000;
+app.listen(PORT, async () => {
   console.log(`Server running at http://localhost:${PORT}`);
+
+  console.log("bot is starting..");
+  const status = await startBot();
+  console.log("bot started!");
+  console.log(status)
+
 });

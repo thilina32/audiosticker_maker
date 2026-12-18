@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { STICKERS_DATA } from "@/lib/stickers-data";
-import { generateFallbackGalleryStickerDataUrls } from "@/lib/sticker-server-media";
+import { getStickerById } from "@/lib/stickers-db";
 
 function getBotApiUrl() {
   const raw =
@@ -165,15 +164,15 @@ async function handleJsonDispatch(request) {
   let dispatchTarget;
 
   if (hasStickerId) {
-    const stickerId = Number.parseInt(String(body.stickerId), 10);
-    if (!Number.isFinite(stickerId)) {
+    const stickerId = String(body.stickerId).trim().replace(/^#/, "");
+    if (!stickerId) {
       return NextResponse.json(
         { success: false, error: "Invalid sticker ID." },
         { status: 400 }
       );
     }
 
-    const sticker = STICKERS_DATA.find((s) => s.id === stickerId);
+    const sticker = await getStickerById(stickerId);
     if (!sticker) {
       return NextResponse.json(
         { success: false, error: `Sticker #${stickerId} was not found.` },
@@ -212,19 +211,17 @@ async function handleJsonDispatch(request) {
   let wavInput = body?.wav;
 
   if (sticker && !webpInput) {
-    try {
-      const fallback = await generateFallbackGalleryStickerDataUrls(sticker);
-      webpInput = fallback.webpDataUrl;
-      if (!wavInput && fallback.wavDataUrl) {
-        wavInput = fallback.wavDataUrl;
-      }
-    } catch (err) {
+    webpInput = sticker.stickerUrl;
+    if (!wavInput && sticker.hasSound && sticker.audioUrl) {
+      wavInput = sticker.audioUrl;
+    }
+    if (!webpInput) {
       return NextResponse.json(
         {
           success: false,
-          error: `Failed to prepare sticker #${sticker.id} media: ${err?.message || "unknown error"}`,
+          error: `Sticker #${sticker.id} does not have a WebP URL.`,
         },
-        { status: 500 }
+        { status: 400 }
       );
     }
   }

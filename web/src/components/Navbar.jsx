@@ -13,7 +13,6 @@ export function Navbar() {
   const navItems = [
     { href: "/", label: "Home" },
     { href: "/sticker", label: "Sticker Gallery" },
-    { href: "/sticker?stid=45", label: "Featured #45" },
     { href: "/#how-it-works", label: "How It Works" },
   ];
 

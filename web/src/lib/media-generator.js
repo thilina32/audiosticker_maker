@@ -1,23 +1,26 @@
 "use client";
 
-import { buildSampleBuffer, generateStickerWavArrayBuffer } from "./sticker-audio";
+import { getFFmpeg } from "./ffmpeg-client";
 
-let activeCtx = null;
-let activeTimer = null;
+let activeAudio = null;
 let activeOnEnd = null;
 
+export function getMediaProxyUrl(url) {
+  if (!url) return "";
+  return `/api/media?url=${encodeURIComponent(url)}`;
+}
+
 export function stopStickerAudio() {
-  if (activeTimer) {
-    clearTimeout(activeTimer);
-    activeTimer = null;
-  }
-  if (activeCtx) {
+  if (activeAudio) {
     try {
-      activeCtx.close();
+      activeAudio.onended = null;
+      activeAudio.onerror = null;
+      activeAudio.pause();
+      activeAudio.src = "";
     } catch {
-      // Ignore already closed AudioContext
+      // Ignore cleanup errors
     }
-    activeCtx = null;
+    activeAudio = null;
   }
   if (activeOnEnd) {
     const cb = activeOnEnd;
@@ -26,43 +29,59 @@ export function stopStickerAudio() {
   }
 }
 
-export async function playStickerAudio(sticker, onEnd) {
-  stopStickerAudio();
-  if (!sticker?.hasSound || typeof window === "undefined") {
-    onEnd?.();
-    return;
-  }
-
-  const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  if (!AudioCtx) {
-    onEnd?.();
-    return;
-  }
-
-  const ctx = new AudioCtx();
-  activeCtx = ctx;
+function startAudioElement(src, onEnd, fallbackSrc = null) {
+  const audio = new Audio(src);
+  audio.preload = "auto";
+  activeAudio = audio;
   activeOnEnd = onEnd || null;
 
-  const durationSec = Math.max(0.9, Math.min(3.5, sticker.durationSec || 1.6));
-  const sampleRate = 22050;
-  const samples = buildSampleBuffer(sticker.soundPreset || "chime", sampleRate, durationSec);
-  const buffer = ctx.createBuffer(1, samples.length, sampleRate);
-  buffer.copyToChannel(samples, 0);
+  let retriedFallback = false;
 
-  const source = ctx.createBufferSource();
-  source.buffer = buffer;
-  source.connect(ctx.destination);
-  source.start();
+  audio.onended = () => {
+    if (activeAudio === audio) {
+      stopStickerAudio();
+    }
+  };
 
-  activeTimer = setTimeout(() => {
+  audio.onerror = () => {
+    if (activeAudio !== audio) return;
+    if (!retriedFallback && fallbackSrc) {
+      retriedFallback = true;
+      audio.src = fallbackSrc;
+      audio.play().catch(() => {
+        if (activeAudio === audio) stopStickerAudio();
+      });
+      return;
+    }
     stopStickerAudio();
-  }, durationSec * 1000 + 80);
+  };
+
+  audio.play().catch(() => {
+    if (activeAudio !== audio) return;
+    if (!retriedFallback && fallbackSrc) {
+      retriedFallback = true;
+      audio.src = fallbackSrc;
+      audio.play().catch(() => {
+        if (activeAudio === audio) stopStickerAudio();
+      });
+      return;
+    }
+    stopStickerAudio();
+  });
 }
 
-export function createStickerWavBlob(sticker) {
-  const buffer = generateStickerWavArrayBuffer(sticker);
-  if (!buffer) return null;
-  return new Blob([buffer], { type: "audio/wav" });
+/**
+ * Plays the sticker's OGG audioUrl in the UI, falling back to /api/media proxy if needed.
+ */
+export function playStickerAudio(sticker, onEnd) {
+  stopStickerAudio();
+  if (!sticker?.hasSound || !sticker?.audioUrl || typeof window === "undefined") {
+    onEnd?.();
+    return;
+  }
+
+  const proxyUrl = getMediaProxyUrl(sticker.audioUrl);
+  startAudioElement(sticker.audioUrl, onEnd, proxyUrl);
 }
 
 function triggerDownload(blob, filename) {
@@ -76,91 +95,149 @@ function triggerDownload(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 2500);
 }
 
-export function downloadStickerWav(sticker) {
-  const wavBlob = createStickerWavBlob(sticker);
-  if (!wavBlob) return false;
-  triggerDownload(wavBlob, `audiosticker-${sticker.id}.wav`);
+function encodeAudioBufferToWavBlob(audioBuffer) {
+  const numChannels = Math.min(2, audioBuffer.numberOfChannels || 1);
+  const sampleRate = audioBuffer.sampleRate || 48000;
+  const length = audioBuffer.length;
+  const bytesPerSample = 2;
+  const blockAlign = numChannels * bytesPerSample;
+  const byteRate = sampleRate * blockAlign;
+  const dataLength = length * blockAlign;
+
+  const buffer = new ArrayBuffer(44 + dataLength);
+  const view = new DataView(buffer);
+
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + dataLength, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, "data");
+  view.setUint32(40, dataLength, true);
+
+  const channels = [];
+  for (let ch = 0; ch < numChannels; ch++) {
+    channels.push(audioBuffer.getChannelData(ch));
+  }
+
+  let offset = 44;
+  for (let i = 0; i < length; i++) {
+    for (let ch = 0; ch < numChannels; ch++) {
+      const sample = Math.max(-1, Math.min(1, channels[ch][i]));
+      view.setInt16(
+        offset,
+        sample < 0 ? sample * 0x8000 : sample * 0x7fff,
+        true
+      );
+      offset += 2;
+    }
+  }
+
+  return new Blob([buffer], { type: "audio/wav" });
+}
+
+async function decodeOggBufferWithWebAudio(arrayBuffer) {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) {
+    throw new Error("Web Audio API is unavailable in this browser.");
+  }
+
+  const ctx = new AudioCtx();
+  try {
+    const audioBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
+    return encodeAudioBufferToWavBlob(audioBuffer);
+  } finally {
+    ctx.close().catch(() => {});
+  }
+}
+
+async function convertOggBufferWithFFmpeg(arrayBuffer) {
+  const ffmpeg = await getFFmpeg();
+  const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const inName = `sticker_${suffix}.ogg`;
+  const outName = `sticker_${suffix}.wav`;
+
+  try {
+    await ffmpeg.writeFile(inName, new Uint8Array(arrayBuffer));
+    const exitCode = await ffmpeg.exec([
+      "-y",
+      "-i",
+      inName,
+      "-vn",
+      "-ac",
+      "1",
+      "-ar",
+      "22050",
+      "-c:a",
+      "pcm_s16le",
+      outName,
+    ]);
+    if (exitCode !== 0) {
+      throw new Error(`FFmpeg conversion failed (code ${exitCode}).`);
+    }
+    const wavBytes = await ffmpeg.readFile(outName);
+    return new Blob([wavBytes.buffer], { type: "audio/wav" });
+  } finally {
+    await Promise.allSettled([
+      ffmpeg.deleteFile(inName),
+      ffmpeg.deleteFile(outName),
+    ]);
+  }
+}
+
+/**
+ * Downloads the sticker's WebP file via the media proxy.
+ */
+export async function downloadStickerWebp(sticker) {
+  if (!sticker?.stickerUrl) {
+    throw new Error("Sticker WebP URL is missing.");
+  }
+  const res = await fetch(getMediaProxyUrl(sticker.stickerUrl));
+  if (!res.ok) {
+    throw new Error(`Failed to fetch sticker WebP (${res.status}).`);
+  }
+  const blob = await res.blob();
+  const webpBlob =
+    blob.type === "image/webp"
+      ? blob
+      : new Blob([blob], { type: "image/webp" });
+  triggerDownload(webpBlob, `audiosticker-${sticker.id}.webp`);
   return true;
 }
 
-function drawRoundedRect(ctx, x, y, width, height, radius) {
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.lineTo(x + width - radius, y);
-  ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
-  ctx.lineTo(x + width, y + height - radius);
-  ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
-  ctx.lineTo(x + radius, y + height);
-  ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
-  ctx.lineTo(x, y + radius);
-  ctx.quadraticCurveTo(x, y, x + radius, y);
-  ctx.closePath();
-}
+/**
+ * Fetches the sticker's OGG audio, converts it to WAV in-browser, and triggers download.
+ */
+export async function downloadStickerWav(sticker) {
+  if (!sticker?.hasSound || !sticker?.audioUrl) {
+    throw new Error("Sticker audio URL is missing.");
+  }
 
-export async function createStickerWebpBlob(sticker) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
+  const res = await fetch(getMediaProxyUrl(sticker.audioUrl));
+  if (!res.ok) {
+    throw new Error(`Failed to fetch sticker audio (${res.status}).`);
+  }
 
-  ctx.clearRect(0, 0, 512, 512);
+  const arrayBuffer = await res.arrayBuffer();
+  let wavBlob;
+  try {
+    wavBlob = await decodeOggBufferWithWebAudio(arrayBuffer);
+  } catch {
+    wavBlob = await convertOggBufferWithFFmpeg(arrayBuffer);
+  }
 
-  // Outer sticker white border (WhatsApp sticker style)
-  ctx.save();
-  ctx.shadowColor = "rgba(15, 23, 42, 0.25)";
-  ctx.shadowBlur = 24;
-  ctx.shadowOffsetY = 10;
-  drawRoundedRect(ctx, 36, 36, 440, 440, 128);
-  ctx.fillStyle = "#ffffff";
-  ctx.fill();
-  ctx.restore();
-
-  // Inner clay gradient fill
-  drawRoundedRect(ctx, 54, 54, 404, 404, 112);
-  const grad = ctx.createLinearGradient(54, 54, 458, 458);
-  grad.addColorStop(0, sticker.bgFrom || "#60a5fa");
-  grad.addColorStop(1, sticker.bgTo || "#8b5cf6");
-  ctx.fillStyle = grad;
-  ctx.fill();
-
-  // Soft glossy highlight
-  ctx.save();
-  ctx.globalAlpha = 0.28;
-  ctx.beginPath();
-  ctx.ellipse(256, 128, 150, 52, 0, 0, Math.PI * 2);
-  ctx.fillStyle = "#ffffff";
-  ctx.fill();
-  ctx.restore();
-
-  // Emoji centerpiece
-  ctx.font = "190px Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(sticker.emoji || "🎵", 256, 224);
-
-  // Meme caption pill
-  drawRoundedRect(ctx, 84, 344, 344, 78, 36);
-  ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
-  ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = "#ffffff";
-  ctx.stroke();
-
-  ctx.font = "900 38px Arial, sans-serif";
-  ctx.fillStyle = sticker.accent || "#ffffff";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(sticker.caption || sticker.title.toUpperCase(), 256, 385, 310);
-
-  return new Promise((resolve) =>
-    canvas.toBlob((b) => resolve(b), "image/webp", 0.92)
-  );
-}
-
-export async function downloadStickerWebp(sticker) {
-  const blob = await createStickerWebpBlob(sticker);
-  if (!blob) return false;
-  triggerDownload(blob, `audiosticker-${sticker.id}.webp`);
+  triggerDownload(wavBlob, `audiosticker-${sticker.id}.wav`);
   return true;
 }

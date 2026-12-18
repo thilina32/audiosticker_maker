@@ -109,7 +109,8 @@ export default function HomePage() {
               </h3>
               <p className="text-sm font-semibold text-[var(--text-secondary)] leading-relaxed">
                 Get an animated 512×512 WebP sticker under 500 KB along with its
-                matching WAV audio clip, or use Send WA right from the card.
+                matching WAV audio clip, or add gallery stickers directly in
+                WhatsApp.
               </p>
             </div>
 
