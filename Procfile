@@ -1,0 +1,1 @@
+worker: cd whatsapp-bot && npm install && node src/server.js

@@ -116,36 +116,13 @@ export function addStickerExif(webpBuffer, title = 'Sticker', author = 'Bot') {
  */
 export async function prepareStickerMedia({ webpBuffer, wavBuffer, title, author }) {
   const id = randomBytes(8).toString('hex');
-  const inWebp = join(tmpdir(), `in-${id}.webp`);
-  const outWebp = join(tmpdir(), `out-${id}.webp`);
   const inWav = join(tmpdir(), `in-${id}.wav`);
   const outOgg = join(tmpdir(), `out-${id}.ogg`);
 
   const isAnimated = webpBuffer.includes(Buffer.from('ANIM'));
 
   try {
-    let scaledWebp;
-
-    if (isAnimated) {
-      // Animated WebP නම් FFmpeg වෙනුවට sharp පාවිච්චි කරන්න
-      scaledWebp = await sharp(webpBuffer, { animated: true })
-        .resize(512, 512, { fit: 'cover' })
-        .webp({ quality: 60, loop: 0 })
-        .toBuffer();
-    } else {
-      // Static WebP නම් කලින් වගේම FFmpeg (හෝ sharp) පාවිච්චි කරන්න පුළුවන්
-      await writeFile(inWebp, webpBuffer);
-      await execFileAsync('ffmpeg', [
-        '-y', '-i', inWebp,
-        '-frames:v', '1',
-        '-vf', 'scale=512:512:force_original_aspect_ratio=increase,crop=512:512',
-        '-c:v', 'libwebp',
-        '-f', 'webp', outWebp,
-      ]);
-      scaledWebp = await readFile(outWebp);
-    }
-
-    const finalWebp = addStickerExif(scaledWebp, title, author);
+    const finalWebp = addStickerExif(webpBuffer, title, author);
 
     let opusAudio = null;
     if (wavBuffer) {
@@ -163,10 +140,16 @@ export async function prepareStickerMedia({ webpBuffer, wavBuffer, title, author
     return { finalWebp, opusAudio, isAnimated };
   } finally {
     await Promise.allSettled([
-      unlink(inWebp),
-      unlink(outWebp),
       unlink(inWav),
       unlink(outOgg),
     ]);
   }
 }
+/*
+export async function prepareStickerMedia({ webpBuffer, title, author }) {
+  const isAnimated = webpBuffer.includes(Buffer.from('ANIM'));
+  const finalWebp = addStickerExif(webpBuffer, title, author);
+
+  return { finalWebp, opusAudio: null, isAnimated };
+}
+*/
