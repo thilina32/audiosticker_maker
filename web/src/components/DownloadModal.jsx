@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   downloadStickerWav,
   downloadStickerWebp,
@@ -15,7 +16,7 @@ export function DownloadModal({ sticker, onClose, onDownloaded }) {
   const [error, setError] = useState("");
   const [imgStage, setImgStage] = useState("direct");
 
-  if (!sticker) return null;
+  if (!sticker || typeof document === "undefined") return null;
 
   const canDownloadAudio = Boolean(sticker.hasSound && sticker.audioUrl);
 
@@ -63,16 +64,16 @@ export function DownloadModal({ sticker, onClose, onDownloaded }) {
       ? getMediaProxyUrl(sticker.stickerUrl)
       : null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-sm"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-sm overflow-y-auto"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="download-modal-title"
     >
       <div
-        className="clay-card max-w-md w-full p-6 sm:p-7 space-y-5 animate-modal-pop"
+        className="clay-card max-w-md w-full p-6 sm:p-7 space-y-5 animate-modal-pop my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -213,6 +214,7 @@ export function DownloadModal({ sticker, onClose, onDownloaded }) {
           </p>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

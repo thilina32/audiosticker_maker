@@ -170,6 +170,58 @@ export default function EditPage() {
     };
   }, []);
 
+  // Pause video/audio elements immediately and sync React playback state
+  const pauseMediaElements = useCallback(() => {
+    try {
+      videoRef.current?.pause();
+    } catch {
+      // Ignore media cleanup errors
+    }
+    try {
+      audioRef.current?.pause();
+    } catch {
+      // Ignore media cleanup errors
+    }
+  }, []);
+
+  const stopPlayback = useCallback(() => {
+    pauseMediaElements();
+    setIsPlaying(false);
+  }, [pauseMediaElements]);
+
+  // Stop playback when the page loses focus, is hidden, or unmounts (route change)
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        stopPlayback();
+      }
+    };
+    const handleWindowBlur = () => {
+      stopPlayback();
+    };
+    const handlePageHide = () => {
+      stopPlayback();
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("blur", handleWindowBlur);
+    window.addEventListener("pagehide", handlePageHide);
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("blur", handleWindowBlur);
+      window.removeEventListener("pagehide", handlePageHide);
+      pauseMediaElements();
+    };
+  }, [stopPlayback, pauseMediaElements]);
+
+  // Ensure media stays paused whenever the send pop-up modal is open
+  useEffect(() => {
+    if (waModalOpen) {
+      pauseMediaElements();
+    }
+  }, [waModalOpen, pauseMediaElements]);
+
   // Revoke custom audio URL on change/unmount
   useEffect(() => {
     return () => {
@@ -306,6 +358,7 @@ export default function EditPage() {
   };
 
   const handleExitToHome = async () => {
+    stopPlayback();
     await clearLocalEditorSession();
     router.push("/");
   };
@@ -427,8 +480,10 @@ export default function EditPage() {
   };
 
   const handleOpenWhatsAppModal = async () => {
+    stopPlayback();
     const res = await ensureRenderedExport();
     if (res?.webpBlob) {
+      stopPlayback();
       setWaModalOpen(true);
     }
   };

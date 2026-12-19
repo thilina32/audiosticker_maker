@@ -185,6 +185,8 @@ export function StickerCanvas({
     trimStart,
     videoRef,
     audioRef,
+    videoUrl,
+    sourceType,
     customAudioUrl,
   ]);
 
@@ -490,7 +492,6 @@ export function StickerCanvas({
                   <video
                     ref={videoRef}
                     src={videoUrl}
-                    autoPlay
                     loop
                     playsInline
                     muted={isMuted || audioSource !== "video"}

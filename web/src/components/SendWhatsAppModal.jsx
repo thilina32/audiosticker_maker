@@ -1,7 +1,32 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { createStickerWavBlob, createStickerWebpBlob } from "@/lib/media-generator";
+
+const STORAGE_KEYS = {
+  countryCode: "audiosticker-country-code",
+  phoneNumber: "audiosticker-phone-number",
+};
+
+function readStorage(key, fallback) {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const value = window.localStorage.getItem(key);
+    return value !== null && value !== "" ? value : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStorage(key, value) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function blobToDataUrl(blob) {
   return new Promise((resolve, reject) => {
@@ -32,13 +57,17 @@ const COUNTRY_CODES = [
 ];
 
 export function SendWhatsAppModal({ sticker, onClose }) {
-  const [countryCode, setCountryCode] = useState("+94");
-  const [phoneNumber, setPhoneNumber] = useState("");
+  const [countryCode, setCountryCode] = useState(() =>
+    readStorage(STORAGE_KEYS.countryCode, "+94")
+  );
+  const [phoneNumber, setPhoneNumber] = useState(() =>
+    readStorage(STORAGE_KEYS.phoneNumber, "")
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
 
-  if (!sticker) return null;
+  if (!sticker || typeof document === "undefined") return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -48,6 +77,9 @@ export function SendWhatsAppModal({ sticker, onClose }) {
       setError("Please enter a valid WhatsApp phone number (6–15 digits).");
       return;
     }
+
+    writeStorage(STORAGE_KEYS.countryCode, countryCode);
+    writeStorage(STORAGE_KEYS.phoneNumber, phoneNumber.trim());
 
     setSubmitting(true);
     try {
@@ -86,16 +118,16 @@ export function SendWhatsAppModal({ sticker, onClose }) {
     }
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-sm"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-sm overflow-y-auto"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="wa-modal-title"
     >
       <div
-        className="clay-card max-w-md w-full p-6 sm:p-7 space-y-5 animate-modal-pop"
+        className="clay-card max-w-md w-full p-6 sm:p-7 space-y-5 animate-modal-pop my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -239,6 +271,7 @@ export function SendWhatsAppModal({ sticker, onClose }) {
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

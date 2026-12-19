@@ -23,6 +23,31 @@ const COUNTRY_CODES = [
   { code: "+880", country: "Bangladesh", flag: "🇧🇩" },
 ];
 
+const STORAGE_KEYS = {
+  countryCode: "audiosticker-country-code",
+  phoneNumber: "audiosticker-phone-number",
+  author: "audiosticker-author",
+};
+
+function readStorage(key, fallback) {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const value = window.localStorage.getItem(key);
+    return value !== null && value !== "" ? value : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStorage(key, value) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function CustomSendWhatsAppModal({
   isOpen,
   webpBlob,
@@ -30,10 +55,16 @@ export function CustomSendWhatsAppModal({
   stickerTitle,
   onClose,
 }) {
-  const [countryCode, setCountryCode] = useState("+94");
-  const [phoneNumber, setPhoneNumber] = useState("");
+  const [countryCode, setCountryCode] = useState(() =>
+    readStorage(STORAGE_KEYS.countryCode, "+94")
+  );
+  const [phoneNumber, setPhoneNumber] = useState(() =>
+    readStorage(STORAGE_KEYS.phoneNumber, "")
+  );
   const [stTitle, setStTitle] = useState("custom sticker");
-  const [author, setAuthor] = useState("shanDev");
+  const [author, setAuthor] = useState(() =>
+    readStorage(STORAGE_KEYS.author, "shanDev")
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
@@ -58,6 +89,11 @@ export function CustomSendWhatsAppModal({
       setError("Please enter a valid WhatsApp phone number (6–15 digits).");
       return;
     }
+
+    const savedAuthor = author.trim() || "shanDev";
+    writeStorage(STORAGE_KEYS.countryCode, countryCode);
+    writeStorage(STORAGE_KEYS.phoneNumber, phoneNumber.trim());
+    writeStorage(STORAGE_KEYS.author, savedAuthor);
 
     setSubmitting(true);
     try {

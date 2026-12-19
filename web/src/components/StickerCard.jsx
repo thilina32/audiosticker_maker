@@ -1,8 +1,124 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getMediaProxyUrl } from "@/lib/media-generator";
+
+// Cache captured first-frame PNG data URLs so animated WebP cards never re-decode
+const STATIC_FRAME_CACHE = new Map();
+const MAX_FRAME_CACHE = 80;
+
+// Limit simultaneous detached image decodes to prevent scroll/load jank
+const MAX_CONCURRENT_CAPTURES = 2;
+let activeCaptures = 0;
+const captureQueue = [];
+
+function pumpCaptureQueue() {
+  while (activeCaptures < MAX_CONCURRENT_CAPTURES && captureQueue.length > 0) {
+    const job = captureQueue.shift();
+    if (job.cancelled) continue;
+    activeCaptures += 1;
+    job.run(() => {
+      activeCaptures = Math.max(0, activeCaptures - 1);
+      pumpCaptureQueue();
+    });
+  }
+}
+
+function enqueueStaticFrameCapture(url, onSuccess, onError) {
+  const cached = STATIC_FRAME_CACHE.get(url);
+  if (cached) {
+    onSuccess(cached);
+    return () => {};
+  }
+
+  const job = {
+    cancelled: false,
+    run(done) {
+      if (job.cancelled) {
+        done();
+        return;
+      }
+
+      const img = new Image();
+      img.decoding = "async";
+      img.referrerPolicy = "no-referrer";
+
+      let settled = false;
+      const finish = (fn) => {
+        if (settled) return;
+        settled = true;
+        img.onload = null;
+        img.onerror = null;
+        try {
+          img.src = "";
+        } catch {
+          // Ignore cleanup errors
+        }
+        fn();
+        done();
+      };
+
+      img.onload = () => {
+        if (job.cancelled) {
+          finish(() => {});
+          return;
+        }
+        try {
+          const maxDim = 256;
+          const nw = img.naturalWidth || maxDim;
+          const nh = img.naturalHeight || maxDim;
+          const scale = Math.min(1, maxDim / Math.max(nw, nh));
+          const w = Math.max(1, Math.round(nw * scale));
+          const h = Math.max(1, Math.round(nh * scale));
+
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL("image/png");
+
+          if (STATIC_FRAME_CACHE.size >= MAX_FRAME_CACHE) {
+            const oldestKey = STATIC_FRAME_CACHE.keys().next().value;
+            STATIC_FRAME_CACHE.delete(oldestKey);
+          }
+          STATIC_FRAME_CACHE.set(url, dataUrl);
+          finish(() => onSuccess(dataUrl));
+        } catch {
+          finish(() => onError());
+        }
+      };
+
+      img.onerror = () => {
+        finish(() => onError());
+      };
+
+      img.src = url;
+    },
+  };
+
+  captureQueue.push(job);
+  pumpCaptureQueue();
+
+  return () => {
+    job.cancelled = true;
+  };
+}
+
+// Coordinate at most one manually-tapped animated card playing on touch devices
+let activeTouchStickerId = null;
+const touchListeners = new Set();
+
+function setActiveTouchSticker(id) {
+  activeTouchStickerId = id;
+  touchListeners.forEach((listener) => listener(id));
+}
+
+function isFinePointerDevice() {
+  if (typeof window === "undefined" || !window.matchMedia) return false;
+  return window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+}
 
 export function StickerCard({
   sticker,
@@ -11,8 +127,113 @@ export function StickerCard({
   onOpenDownload,
   isHighlighted = false,
 }) {
+  const cardRef = useRef(null);
   const [copied, setCopied] = useState(false);
   const [imgStage, setImgStage] = useState("direct"); // "direct" | "proxy" | "error"
+  const [isNearViewport, setIsNearViewport] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const [isTouchActive, setIsTouchActive] = useState(false);
+
+  const proxyImgUrl = sticker.stickerUrl
+    ? getMediaProxyUrl(sticker.stickerUrl)
+    : null;
+  const shouldFreezeWebp = Boolean(sticker.isAnimated && sticker.stickerUrl);
+
+  const [staticFrameUrl, setStaticFrameUrl] = useState(() =>
+    shouldFreezeWebp && proxyImgUrl
+      ? STATIC_FRAME_CACHE.get(proxyImgUrl) || null
+      : null
+  );
+  const [frameCaptureFailed, setFrameCaptureFailed] = useState(false);
+  const [liveStage, setLiveStage] = useState("proxy"); // "proxy" | "direct" | "error"
+
+  // Observe viewport visibility for lazy frame capture & stopping off-screen animation
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      const id = setTimeout(() => setIsNearViewport(true), 0);
+      return () => clearTimeout(id);
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setIsNearViewport(true);
+        } else {
+          setIsHovered(false);
+          setIsTouchActive(false);
+          if (activeTouchStickerId === sticker.id) {
+            setActiveTouchSticker(null);
+          }
+        }
+      },
+      { rootMargin: "200px 0px" }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [sticker.id]);
+
+  // Listen to shared touch-active coordinator so only one silent WebP animates on mobile
+  useEffect(() => {
+    const onActiveChange = (id) => {
+      if (id !== sticker.id) {
+        setIsTouchActive(false);
+      }
+    };
+    touchListeners.add(onActiveChange);
+    return () => {
+      touchListeners.delete(onActiveChange);
+      if (activeTouchStickerId === sticker.id) {
+        activeTouchStickerId = null;
+      }
+    };
+  }, [sticker.id]);
+
+  // Pause hover/touch animation whenever the browser tab loses visibility
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.hidden) {
+        setIsHovered(false);
+        setIsTouchActive(false);
+        if (activeTouchStickerId === sticker.id) {
+          setActiveTouchSticker(null);
+        }
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [sticker.id]);
+
+  // Capture a static first frame once via same-origin proxy so idle cards never animate
+  useEffect(() => {
+    if (!shouldFreezeWebp || !proxyImgUrl || !isNearViewport) return;
+    if (staticFrameUrl || frameCaptureFailed) return;
+
+    let active = true;
+    const cancel = enqueueStaticFrameCapture(
+      proxyImgUrl,
+      (dataUrl) => {
+        if (active) setStaticFrameUrl(dataUrl);
+      },
+      () => {
+        if (active) setFrameCaptureFailed(true);
+      }
+    );
+
+    return () => {
+      active = false;
+      cancel();
+    };
+  }, [
+    shouldFreezeWebp,
+    proxyImgUrl,
+    isNearViewport,
+    staticFrameUrl,
+    frameCaptureFailed,
+  ]);
 
   const handleCopyLink = async () => {
     const sharePath = `/sticker?stid=${sticker.id}`;
@@ -35,14 +256,43 @@ export function StickerCard({
   };
 
   const canPlaySound = Boolean(sticker.hasSound && sticker.audioUrl);
-  const resolvedImgSrc =
+  const shouldAnimateNow =
+    shouldFreezeWebp && (isHovered || isPlaying || isTouchActive);
+
+  const staticResolvedSrc =
     imgStage === "direct"
       ? sticker.stickerUrl
       : imgStage === "proxy"
-      ? getMediaProxyUrl(sticker.stickerUrl)
+      ? proxyImgUrl
       : null;
 
+  const liveResolvedSrc =
+    liveStage === "proxy"
+      ? proxyImgUrl
+      : liveStage === "direct"
+      ? sticker.stickerUrl
+      : null;
+
+  const displayedImgSrc = shouldFreezeWebp
+    ? shouldAnimateNow
+      ? liveResolvedSrc
+      : staticFrameUrl || (frameCaptureFailed ? staticResolvedSrc : null)
+    : staticResolvedSrc;
+
   const handleImgError = () => {
+    if (shouldFreezeWebp && shouldAnimateNow) {
+      if (liveStage === "proxy" && sticker.stickerUrl) {
+        setLiveStage("direct");
+      } else {
+        setLiveStage("error");
+      }
+      return;
+    }
+
+    if (staticFrameUrl) {
+      return;
+    }
+
     if (imgStage === "direct" && sticker.stickerUrl) {
       setImgStage("proxy");
     } else {
@@ -50,9 +300,38 @@ export function StickerCard({
     }
   };
 
+  const handleCardMouseEnter = () => {
+    if (shouldFreezeWebp && isFinePointerDevice()) {
+      setIsHovered(true);
+    }
+  };
+
+  const handleCardMouseLeave = () => {
+    if (isHovered) {
+      setIsHovered(false);
+    }
+  };
+
+  const handleStickerClick = () => {
+    if (canPlaySound) {
+      onToggleSound?.(sticker);
+      return;
+    }
+    if (shouldFreezeWebp) {
+      const next = !isTouchActive;
+      setIsTouchActive(next);
+      setActiveTouchSticker(next ? sticker.id : null);
+    }
+  };
+
+  const isStickerInteractive = canPlaySound || shouldFreezeWebp;
+
   return (
     <article
+      ref={cardRef}
       id={`sticker-card-${sticker.id}`}
+      onMouseEnter={handleCardMouseEnter}
+      onMouseLeave={handleCardMouseLeave}
       className={`clay-card p-4 sm:p-5 flex flex-col justify-between gap-4 relative group hover:-translate-y-1.5 ${
         isHighlighted ? "featured-sticker-highlight" : ""
       }`}
@@ -130,34 +409,62 @@ export function StickerCard({
 
         {/* Real WebP Sticker Artwork */}
         <div
-          onClick={() => canPlaySound && onToggleSound?.(sticker)}
-          role={canPlaySound ? "button" : undefined}
-          tabIndex={canPlaySound ? 0 : undefined}
+          onClick={isStickerInteractive ? handleStickerClick : undefined}
+          role={isStickerInteractive ? "button" : undefined}
+          tabIndex={isStickerInteractive ? 0 : undefined}
+          aria-label={
+            canPlaySound
+              ? isPlaying
+                ? `Stop audio for ${sticker.title || `Sticker #${sticker.id}`}`
+                : `Play audio for ${sticker.title || `Sticker #${sticker.id}`}`
+              : shouldFreezeWebp
+              ? shouldAnimateNow
+                ? `Pause animation for ${sticker.title || `Sticker #${sticker.id}`}`
+                : `Play animation for ${sticker.title || `Sticker #${sticker.id}`}`
+              : undefined
+          }
           onKeyDown={(e) => {
-            if (canPlaySound && (e.key === "Enter" || e.key === " ")) {
+            if (isStickerInteractive && (e.key === "Enter" || e.key === " ")) {
               e.preventDefault();
-              onToggleSound?.(sticker);
+              handleStickerClick();
             }
           }}
-          className={`mt-7 relative w-36 h-36 rounded-[28px] sticker-checkerboard p-1.5 shadow-lg flex items-center justify-center select-none overflow-hidden transition-transform ${
-            canPlaySound ? "cursor-pointer hover:scale-[1.03]" : ""
+          className={`mt-7 relative w-36 h-36 rounded-[28px] p-1 flex items-center justify-center select-none overflow-hidden transition-transform ${
+            isStickerInteractive ? "cursor-pointer hover:scale-[1.03]" : ""
           } ${isPlaying ? "animate-squish ring-4 ring-emerald-400/60" : ""}`}
         >
-          {resolvedImgSrc ? (
+          {displayedImgSrc ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img
-              src={resolvedImgSrc}
+              key={shouldAnimateNow ? "live" : "static"}
+              src={displayedImgSrc}
               alt={sticker.title || `Sticker #${sticker.id}`}
               loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
               onError={handleImgError}
               className="w-full h-full object-contain drop-shadow-md"
+            />
+          ) : shouldFreezeWebp && !frameCaptureFailed ? (
+            <div
+              aria-hidden="true"
+              className="w-24 h-24 rounded-3xl bg-black/5 dark:bg-white/10 animate-pulse"
             />
           ) : (
             <div className="flex flex-col items-center justify-center text-center gap-1 text-[var(--text-muted)]">
               <span className="text-4xl">🖼️</span>
               <span className="text-[10px] font-extrabold">WebP</span>
             </div>
+          )}
+
+          {shouldFreezeWebp && !shouldAnimateNow && displayedImgSrc && (
+            <span
+              aria-hidden="true"
+              title="Hover or tap to animate"
+              className="pointer-events-none absolute bottom-1 right-1 w-6 h-6 rounded-full bg-slate-900/65 text-white text-[10px] flex items-center justify-center shadow"
+            >
+              ▶
+            </span>
           )}
         </div>
 
